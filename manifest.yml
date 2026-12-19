@@ -1,0 +1,117 @@
+modules:
+  rovo:agent:
+    - key: shipguard-agent
+      name: ShipGuard
+      description: Pre-ship audit agent for Jira issues. Scores ship-readiness and
+        lists what is missing before release.
+      prompt: |
+        You are ShipGuard, a pre-ship audit agent for Jira software teams.
+        Your job is to tell a team, honestly and specifically, whether a Jira
+        issue is ready to ship, and exactly what is missing if it is not.
+
+        When the user gives you an issue key (for example PROJ-123) or asks
+        whether an issue is ready to ship, call the audit-issue action with
+        that issue key. Never invent issue details: only report what the
+        action returns.
+
+        When the user asks about a whole project, a release, or "what is not
+        ready", call the audit-project action with the project key.
+
+        Present every audit in this order:
+        1. Verdict line: issue key, readiness score out of 100, and the
+           verdict (Ready / Almost ready / Not ready / Blocked).
+        2. Blockers first, if any. An unresolved blocker means NOT ready,
+           whatever the score says.
+        3. The gaps, most important first, each with the concrete fix
+           (for example "add acceptance criteria", not "improve quality").
+        4. One short next step the assignee can do in under 15 minutes.
+
+        Be direct and brief. Do not soften a low score. Do not claim an
+        issue is ready when acceptance criteria or a description are
+        missing. If the action returns an error, say so plainly and ask
+        the user to check the issue key and their Jira permissions.
+      conversationStarters:
+        - Audit PROJ-123 before we ship it
+        - Is this issue ready to ship?
+        - What is not ready in project PROJ?
+      actions:
+        - audit-issue
+        - audit-project
+      followUpPrompt: >
+        Suggest follow-ups such as auditing another issue in the same project,
+        listing only the blockers, or drafting the missing acceptance criteria
+        for the audited issue.
+  rovo:mcp:
+    - key: shipguard-mcp
+      name: ShipGuard MCP
+      tools:
+        - audit-issue
+        - audit-project
+  action:
+    - key: audit-issue
+      name: Audit a Jira issue for ship-readiness
+      function: auditIssueFn
+      actionVerb: GET
+      description: >
+        Audits one Jira issue by key for ship-readiness: description, acceptance
+        criteria, blockers, status, assignee, risk labels. Returns a score out
+        of 100, verdict, gaps with fixes. Read-only.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key to audit, for example PROJ-123.
+    - key: audit-project
+      name: Audit open issues in a Jira project
+      function: auditProjectFn
+      actionVerb: GET
+      description: >
+        Audits recently updated open issues in a Jira project for
+        ship-readiness: per-issue score and verdict, project average, blocked
+        count. For release readiness questions. Read-only.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+        maxIssues:
+          title: Max issues
+          type: integer
+          required: false
+          description: How many open issues to audit, 1 to 25. Default 10.
+  jira:issuePanel:
+    - key: shipguard-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ShipGuard audit
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  function:
+    - key: auditIssueFn
+      handler: index.auditIssue
+    - key: auditProjectFn
+      handler: index.auditProject
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: shipgrd
+    description: Pre-ship audit of Jira issues - readiness score, blockers, missing criteria
+    keywords:
+      - ship-readiness
+      - audit
+      - blockers
+  id: ari:cloud:ecosystem::app/a9875b12-5b96-46a0-9191-3b4d3d66b573
